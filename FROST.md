@@ -84,8 +84,9 @@ player doesn't use, such as video files and lossy 5.1, are not included either.
 - **Brightness** (Main menu → Brightness): 10 levels, from the stock firmware's backlight PWM at
   10 kHz. PLAY makes it brighter (after 10 it wraps to 1); PLAY held makes it dimmer. It is
   kept with the settings.
-- **Power off:** hold Power for 2 s. A "Power off" screen shows for one second while the state is
-  saved, then the player goes off: about 3 s in all. With the USB cable in, the charging screen
+- **Power off:** hold Power for 2 s. A "Power off" screen shows while the state is saved, then
+  the picture folds into a line and a dot like an old television, and the player goes off:
+  about 3 s in all. With the USB cable in, the charging screen
   appears instead.
 - **Lists:** VOL- moves up and VOL+ moves down, in the browser and in every menu. Swap
   `vol_up` and `vol_down` in Buttons (browser) to reverse it; the menus follow the browser.
@@ -121,7 +122,8 @@ player doesn't use, such as video files and lossy 5.1, are not included either.
   (once the clock is set), the output jack in use (3.5 / 4.4), a coloured battery icon and the
   battery percentage.
 - An "up next" line, a coloured dot for each file showing its format, an accent bar on the
-  selected row, and a boot splash.
+  selected row, and an animated boot splash in the theme (the snowflake grows, a shine passes
+  over the title).
 
 ### Resume where you stopped
 - **What is kept at power off:** the track and the exact place in it, the whole play queue
@@ -149,6 +151,10 @@ player doesn't use, such as video files and lossy 5.1, are not included either.
   - Playing it, or PLAY held on the folder, continues 5 s before the bookmark.
   - Main menu → **Audiobooks** lists them, most recent first, with chapter and time. PLAY
     continues one; BACK held forgets it.
+- **Speed:** Main menu → **Book speed**: 1x, 1.25x, 1.5x, 1.75x or 2x (PLAY steps through them).
+  Voices keep their pitch (time stretching, no chipmunk). It applies to books only, up to
+  48 kHz, is heard within a second, and the badge says it ("BOOK 1.5x"). Times and bookmarks stay
+  in the book's own time.
 - **Chapters:** the files of the book. Inside an .m4b, its own chapters with their titles from
   the "chpl" chapter list (shown as "ch 2/12 · Title").
 - **The play screen of a book** has a BOOK badge and the chapter line, plays in order (no

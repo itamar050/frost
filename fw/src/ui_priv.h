@@ -205,7 +205,7 @@ int seek_key(const struct key_ev *e);
 #else
 #define M_BT_ITEM
 #endif
-enum { M_FILES, M_PLAYING, M_SHUFFLE_ALL, M_BOOKS, M_EQ, M_BT_ITEM M_SLEEP, M_THEME, M_SCREEN, M_BRIGHT, M_BUTTONS,
+enum { M_FILES, M_PLAYING, M_SHUFFLE_ALL, M_BOOKS, M_SPEED, M_EQ, M_BT_ITEM M_SLEEP, M_THEME, M_SCREEN, M_BRIGHT, M_BUTTONS,
        M_SORT, M_CLOCK, M_RG, M_USB_RW, M_INSTALL, M_SYSTEM, M_LOADER, M_ABOUT, M_COUNT };
 /* FROST: the sleep timer (ui.c): minutes, SLEEP_CHAPTER at the end of the chapter, 0 off */
 #define SLEEP_CHAPTER (-1)
@@ -220,6 +220,7 @@ void about_screen(void);
 void bt_screen(void);                           /* FROST: Bluetooth */
 void eq_screen(void);                           /* FROST 1.2c: equalizer */
 void splash(void);
+void splash_boot(void);                         /* 1.2k: animated */
 
 /* ---- resume.c ---- */
 void resume_save(void);

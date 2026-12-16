@@ -20,6 +20,7 @@ extern int lcd_ready;
 void lcd_init(void);
 void lcd_fill(int x, int y, int w, int h, uint16_t color);
 void lcd_blit(int x, int y, int w, int h, const uint16_t *px);   /* FROST */
+void lcd_shade(int x, int y, int w, int h, uint16_t (*f)(int x, int y));   /* FROST 1.2k */
 int lcd_text(int x, int y, const char *s, uint16_t fg, uint16_t bg);
 /* UTF-8 */
 uint32_t utf8_next(const char **s);

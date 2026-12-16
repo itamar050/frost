@@ -273,8 +273,9 @@ void sys_idle(void)
             uint32_t t0 = ticks();
             ui_power_splash();
             ui_power_off();
-            while (ticks() - t0 < 1000000)
+            while (ticks() - t0 < 750000)
                 wdt_kick();
+            ui_power_fade();                    /* 1.2k: the picture folds away */
             sys_power_off("Power held");
             charge_screen(0);                   /* still powered: the USB cable is in */
         }

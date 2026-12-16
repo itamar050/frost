@@ -2,6 +2,7 @@
 #include "ui_priv.h"
 #include "bt.h"
 #include "eq.h"
+#include "stretch.h"
 
 static const char *codec_name(uint32_t c)
 {
@@ -248,10 +249,14 @@ static void status_line(void)
     }
     *p = 0;
     x = lcd_text(x, SL_Y, b, FG, BG);
-    if (q_book) {                               /* FROST: a book, in a badge */
-        int bw = lcd_text_width("BOOK") + 6;
+    if (q_book) {                               /* FROST: a book, in a badge (1.2k: its speed) */
+        char bk[12];
+        *put_str(bk, "BOOK") = 0;
+        if (stretch_on())
+            *put_str(put_str(bk + 4, " "), speed_names[book_speed]) = 0;
+        int bw = lcd_text_width(bk) + 6;
         lcd_fill(x, SL_Y + 2, bw, 12, TITLE_FG);
-        lcd_text_clip(x + 3, SL_Y, "BOOK", x + bw - 3, BG, TITLE_FG);
+        lcd_text_clip(x + 3, SL_Y, bk, x + bw - 3, BG, TITLE_FG);
         lcd_fill(x, SL_Y, bw, 2, BG);
         lcd_fill(x, SL_Y + 14, bw, 2, BG);
         x += bw + 4;

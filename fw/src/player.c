@@ -10,6 +10,7 @@
 #include "hifi.h"
 #include "log.h"
 #include "mp4.h"
+#include "stretch.h"
 
 enum { ST_IDLE, ST_LOAD, ST_OPEN, ST_PLAY, ST_END, ST_ERROR };
 
@@ -126,6 +127,12 @@ static void own_service(void)
         n = room;
     n &= ~3u;
     uint32_t rd = c->out_rd;
+    if (stretch_on()) {                         /* FROST 1.2k: a book, faster (stretch.h) */
+        uint32_t to = stretch_copy(rd, dac_switch ? 0 : out_avail(), c->state == HP_END);
+        freed_since_ring += (to - rd) & (HP_OUT_SIZE - 1);
+        rd = to;
+        n = 0;
+    }
     while (n) {
         uint32_t k = HP_OUT_SIZE - rd < n ? HP_OUT_SIZE - rd : n;
         audio_write((const void *)(HP_OUT_BASE + rd), k);
@@ -745,7 +752,7 @@ int player_service(void)
         audio.min_fill = 0x7fffffff;            /* a chained track too: its own minimum */
     }
     /* frames heard: written by core B minus what is still in the two rings */
-    uint32_t queued = (out_avail() + (uint32_t)(audio_fill() > 0 ? audio_fill() : 0)) / ps.fb;
+    uint32_t queued = (out_avail() + (uint32_t)stretch_src(audio_fill() > 0 ? audio_fill() : 0)) / ps.fb;
     player.frames = c->start_frame + (c->frames > queued ? c->frames - queued : 0);
     player.time_ms = player.rate ? (uint32_t)((uint64_t)player.frames * 1000 / player.rate) : 0;
     heard_update();

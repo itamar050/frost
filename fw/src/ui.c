@@ -314,7 +314,7 @@ void ui_main(void)
     int lvl_key = play_level;                   /* the volume before a VOL key: undone by a chord */
     uint32_t t_draw = 0, t_key = ticks(), t_save = millis(), key_ms = millis();
     uint32_t banner_ms = 0;                     /* a banner is shown (low battery, cannot play) */
-    splash();                                   /* FROST: while the state is read */
+    splash_boot();                              /* FROST: while the state is read */
     if (!state_saved_anywhere())
         mdelay(2500);                           /* the warning on it read */
     jack_out = key_plug(SRC_JACK44) ? 2 : key_plug(SRC_JACK35) ? 1 : 0;

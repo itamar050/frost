@@ -210,6 +210,17 @@ void lcd_blit(int x, int y, int w, int h, const uint16_t *px)
         pixel(*px++);
 }
 
+/* FROST 1.2k: each pixel of the rectangle from f(x, y) (the splash screens: no buffer) */
+void lcd_shade(int x, int y, int w, int h, uint16_t (*f)(int x, int y))
+{
+    if (w <= 0 || h <= 0)
+        return;
+    window(x, y, x + w - 1, y + h - 1);
+    for (int j = 0; j < h; j++)
+        for (int i = 0; i < w; i++)
+            pixel(f(x + i, y + j));
+}
+
 void lcd_fill(int x, int y, int w, int h, uint16_t color)
 {
     if (w <= 0 || h <= 0)

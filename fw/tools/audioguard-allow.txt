@@ -2,3 +2,4 @@
 #   <release tag compared with> <object> <why>
 # e.g.  v1.2h audio.o 1.2i: the DAC's filter register set for 384 kHz
 # Lines for an older tag are ignored: the list starts empty again after each release.
+v1.2j player.o 1.2k: an audiobook sped up (1.25x to 2x) goes through stretch.c on its way to the DAC ring; at 1x, outside a book or above 48 kHz the copy loop is the one before (stretch_on() is 0, stretch_src() returns its argument)

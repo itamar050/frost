@@ -23,7 +23,7 @@ a new interface, more formats and an equalizer.
 - **26 themes** and a cassette-style play screen with spinning reels.
 - **Portrait mode** (since 1.2j): the browser, the menu and the play screen upright, either way round.
 - **Shuffle all music**, plus play modes: in order, repeat all, repeat one, shuffle, folders.
-- **Audiobooks:** bookmarks, m4b chapters, 30-second skips. Sleep timer.
+- **Audiobooks:** bookmarks, m4b chapters, 30-second skips, speed 1x to 2x at the same pitch. Sleep timer.
 - **Big libraries:** unlimited files, large folders, fast scrolling and quick jump.
 - **Hebrew and right-to-left text** in names and tags (ID3, Vorbis, APE, MP4, ASF).
 - **Button remapping** on the player or with `KEYMAP.TXT`.

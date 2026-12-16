@@ -3,10 +3,11 @@
 #include "version.h"
 #include "bt.h"
 #include "eq.h"
+#include "stretch.h"
 
 /* ---- main menu ---- */
 static const char *const m_names[M_COUNT] = {
-    "Files", "Now playing", "Shuffle all music", "Audiobooks", "Equalizer: ",
+    "Files", "Now playing", "Shuffle all music", "Audiobooks", "Book speed: ", "Equalizer: ",
 #ifdef FROST_BT
     "Bluetooth: ",
 #endif
@@ -63,6 +64,8 @@ int main_menu(void)
                 if (i == M_BT)
                     p = put_str(p, bt_linked() ? bt_name : bt_state_name());
 #endif
+                if (i == M_SPEED)
+                    p = put_str(p, speed_names[book_speed]);
                 if (i == M_EQ)
                     p = put_str(p, eq_on ? eq_preset_name() : "off");
                 if (i == M_SORT)
@@ -88,6 +91,10 @@ int main_menu(void)
             dirty = 1;
         } else if (k == KEY_PLAY && ev == EV_PRESS && sel == M_SLEEP) {
             sleep_cycle();
+            dirty = 1;
+        } else if (k == KEY_PLAY && ev == EV_PRESS && sel == M_SPEED) {
+            book_speed = (book_speed + 1) % SPEEDS;     /* 1x to 2x by quarters: heard at once */
+            resume_save();
             dirty = 1;
         } else if (k == KEY_PLAY && ev == EV_PRESS && sel == M_SORT) {
             sort_by_tag = !sort_by_tag;         /* the folder shown, and the queue's, again */
@@ -264,42 +271,15 @@ void buttons_screen(void)
     }
 }
 
-/* ---- FROST: about, and the boot splash ---- */
-static void snowflake(int cx, int cy, int r, uint16_t c)
-{
-    for (int i = -r; i <= r; i++) {             /* the three axes, and the little branches */
-        lcd_fill(cx + i, cy, 1, 1, c);
-        lcd_fill(cx, cy + i, 1, 1, c);
-        lcd_fill(cx + i, cy + i, 1, 1, c);
-        lcd_fill(cx + i, cy - i, 1, 1, c);
-    }
-    for (int s = -1; s <= 1; s += 2) {
-        int a = r * 2 / 3, b = r / 4;
-        lcd_fill(cx + s * a - b, cy - b, 1, 2 * b + 1, c);
-        lcd_fill(cx - b, cy + s * a - b, 2 * b + 1, 1, c);
-    }
-}
-
-void splash(void)
-{
-    lcd_fill(0, 0, LCD_W, LCD_H, BG);
-    snowflake(56, 72, 30, ACCENT);
-    snowflake(56, 72, 12, TITLE_FG);
-    lcd_text_clip_x(104, 40, "FROST", LCD_W, TITLE_FG, BG, 3);
-    lcd_text(108, 92, "custom firmware for ECHO MINI", DIM, BG);
-    lcd_text(108, 110, "v" FW_VERSION ", on newfw " NEWFW_BASE, DIM, BG);
-    if (!state_saved_anywhere())                /* no state can be kept without it */
-        lcd_text(8, 136, "no NEWFWLOG.TXT: copy it to the root to resume", WARN, BG);
-}
-
+/* ---- FROST: about (the splash: splash.c) ---- */
 void about_screen(void)
 {
     splash();
     if (!state_saved_anywhere())
         mdelay(1500);
-    lcd_fill(0, 136, LCD_W, 16, BG);
-    lcd_text(4, 136, "PLAY held, BACK held, VOL+ then VOL-:", FG, BG);
-    lcd_text(4, 152, "see Buttons. Any key: back", DIM, BG);
+    lcd_fill(0, LCD_H - 34, LCD_W, 34, BG);
+    lcd_text_clip(4, LCD_H - 34, "PLAY held, BACK held, VOL+ then VOL-:", LCD_W, FG, BG);
+    lcd_text_clip(4, LCD_H - 18, "see Buttons. Any key: back", LCD_W, DIM, BG);
     for (;;) {
         sys_idle();
         ui_background();
@@ -550,19 +530,4 @@ void eq_screen(void)
             return;
         }
     }
-}
-
-/* FROST: the power-off screen, in the theme: a snowflake, "Power off", the place kept */
-void ui_power_splash(void)
-{
-    audio_silence();
-    lcd_fill(0, 0, LCD_W, LCD_H, BG);
-    int dy = lcd_rot ? 60 : 0;                  /* 1.2j: portrait, lower on the taller screen */
-    snowflake(LCD_W / 2, 58 + dy, 30, ACCENT);
-    snowflake(LCD_W / 2, 58 + dy, 12, TITLE_FG);
-    int w = lcd_text_width_x("Power off", 2);
-    lcd_text_clip_x((LCD_W - w) / 2, 98 + dy, "Power off", (LCD_W + w) / 2, FG, BG, 2);
-    const char *m = state_saved_anywhere() ? "your place is kept" : "no place to keep your state";
-    int w2 = lcd_text_width(m);
-    lcd_text_clip(w2 < LCD_W ? (LCD_W - w2) / 2 : 0, 140 + dy, m, LCD_W, DIM, BG);
 }
