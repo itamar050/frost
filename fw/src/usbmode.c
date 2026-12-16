@@ -1,4 +1,5 @@
-/* USB disk mode: the user volume for the computer (msc.c over usb.c), and its status screen */
+/* USB disk mode: the user volume for the computer (msc.c over usb.c), and its status screen;
+ * 1.2l: the microSD card too, as a second drive, when one is in */
 #include <stdint.h>
 #include "board.h"
 #include "emmc.h"
@@ -8,12 +9,15 @@
 #include "msc.h"
 #include "ovl.h"
 #include "rtc.h"
+#include "sd.h"
 #include "sys.h"
 #include "sys_priv.h"
 #include "usb.h"
 #ifdef ECHO_PROBE
 #include "probe.h"
 #endif
+
+void sd_forget(void);                           /* browser.c: set up again at the next access */
 
 /* The user volume: read only, or read/write */
 static void usb_screen(void)
@@ -43,11 +47,14 @@ static void usb_screen(void)
     p = put_dec(p, usb.setups);
     *p = 0;
     sys_status_line(2, 68, b, msc.errors ? WARN : DIM);
-    p = put_str(b, "disk @");
-    p = put_hex(p, msc.base, 6);
-    p = put_str(p, " ");
-    p = put_dec(p, msc.count / 2048);
+    p = put_str(b, "internal ");
+    p = put_dec(p, msc.lun[0].count / 2048);
     p = put_str(p, " MiB");
+    if (msc.luns > 1) {
+        p = put_str(p, sd_present() ? ", SD card " : ", SD card out ");
+        p = put_dec(p, msc.lun[1].count / 2048);
+        p = put_str(p, " MiB");
+    }
     *p = 0;
     sys_status_line(3, 84, b, DIM);
 }
@@ -81,6 +88,14 @@ static void usb_mode(int writable)
     }
     log_printf("usb: %s disk, sectors %x + %u", writable ? "read/write" : "read only", vol.base,
                total - vol.base);
+    int card = sd_present() && !sd_init() && sd.sectors;    /* 1.2l: the card, a second drive */
+    if (card) {
+        msc_add_sd(sd.sectors, writable);
+        log_printf("usb: SD card as drive 2, %u MiB", sd.sectors / 2048);
+    }
+    usb.max_lun = msc.luns - 1;
+    sys_line(100, card ? "SD card: a second drive" : sd_present() ? "SD card not readable" :
+             "no SD card", card ? FG : DIM);
 #ifdef ECHO_PROBE
     probe_attach(vol.base);                     /* before the host owns the volume */
 #endif
@@ -133,6 +148,7 @@ static void usb_mode(int writable)
                "%u resets, %u setups", why, (millis() - t0) / 1000, msc.commands, msc.read_sectors,
                msc.written_sectors, msc.errors, usb.resets, usb.setups);
     sys_volume_init();                              /* the host may have changed everything */
+    sd_forget();                                    /* the card too: mounted again when opened */
 #ifdef ECHO_PROBE
     probe_after_usb();
 #endif

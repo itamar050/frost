@@ -4,6 +4,8 @@
  * PROTECT, their data read and dropped. Read/write mode: WRITE (10) goes to the eMMC through
  * emmc_write_user(), fenced to the exposed sectors; every block is on the card before the
  * CSW, so there is no cache to flush.
+ * 1.2l: a second drive (LUN 1), the microSD card when one is in: the whole card, read and
+ * written as the card's sectors (CMD17/18, CMD24/25), "not present" once it is taken out.
  *
  * When the device has less data than the host asked for, it sends what it has; if that ends
  * on a full packet it pads with zeros so the host's transfer ends, and the CSW residue tells
@@ -15,6 +17,8 @@
 #include "board.h"
 #include "bytes.h"
 #include "emmc.h"
+#include "mshc.h"
+#include "sd.h"
 #include "usb.h"
 #include "version.h"
 
@@ -27,6 +31,30 @@ static uint32_t cbw_buf[16];
 #define data SHARED_USB                         /* CHUNK_SECTORS * 512 bytes, shared.h */
 static int armed;
 static uint8_t sense_key, sense_asc;
+static struct msc_lun *L = &msc.lun[0];         /* the drive of the command */
+
+static int dev_read(uint32_t lba, uint32_t k, void *d)
+{
+    return L->sd ? sd_read(lba, k, d) : emmc_read(L->base + lba, k, d);
+}
+
+static int dev_write(uint32_t lba, uint32_t k, uint32_t *d)
+{
+    if (!L->sd)
+        return emmc_write_user(L->base + lba, k, d);
+    if (!sd.ready || !sd_present())
+        return EMMC_EBUSY;
+    while (k) {                                 /* as sd_read: runs of 64 sectors at most */
+        uint32_t n = k > 64 ? 64 : k;
+        int r = mshc_data(MSHC_SD, n > 1 ? 25 : 24, sd.hc ? lba : lba * 512, n, d, 1);
+        if (r)
+            return r;
+        lba += n;
+        k -= n;
+        d += n * 128;
+    }
+    return 0;
+}
 
 static void sense(uint8_t key, uint8_t asc)
 {
@@ -86,8 +114,8 @@ static int write10(const uint8_t *cb, uint32_t expected, uint32_t *residue)
     uint32_t lba = be32(cb + 2), n = (uint32_t)cb[7] << 8 | cb[8], done = 0;
 
     *residue = expected;
-    if (lba >= msc.count || n > msc.count - lba || n * 512 != expected) {
-        sense(5, lba >= msc.count || n > msc.count - lba ? 0x21 : 0x24);
+    if (lba >= L->count || n > L->count - lba || n * 512 != expected) {
+        sense(5, lba >= L->count || n > L->count - lba ? 0x21 : 0x24);
         return drop(expected) ? -1 : 1;
     }
     while (n) {
@@ -103,7 +131,7 @@ static int write10(const uint8_t *cb, uint32_t expected, uint32_t *residue)
         }
         done += have;
 #ifdef ECHO_PROBE
-        if (probe_hit(lba, k)) {                /* the USB probe's mailbox: not the eMMC */
+        if (!L->sd && probe_hit(lba, k)) {      /* the USB probe's mailbox: not the eMMC */
             probe_write(lba, k, data);
             msc.written_sectors += k;
             lba += k;
@@ -111,7 +139,7 @@ static int write10(const uint8_t *cb, uint32_t expected, uint32_t *residue)
             continue;
         }
 #endif
-        if (emmc_write_user(msc.base + lba, k, data)) {
+        if (dev_write(lba, k, data)) {
             msc.errors++;
             sense(3, 0x0c);                             /* write error */
             *residue = expected - done;
@@ -130,7 +158,7 @@ static int read10(const uint8_t *cb, uint32_t expected, uint32_t *residue)
     uint32_t lba = be32(cb + 2), n = (uint32_t)cb[7] << 8 | cb[8], sent = 0;
 
     *residue = expected;
-    if (lba >= msc.count || n > msc.count - lba) {
+    if (lba >= L->count || n > L->count - lba) {
         sense(5, 0x21);                                 /* LBA out of range */
         return pad(expected) ? -1 : 1;
     }
@@ -138,13 +166,13 @@ static int read10(const uint8_t *cb, uint32_t expected, uint32_t *residue)
         n = expected / 512;
     while (n) {
         uint32_t k = n > CHUNK_SECTORS ? CHUNK_SECTORS : n;
-        if (emmc_read(msc.base + lba, k, data)) {
+        if (dev_read(lba, k, data)) {
             msc.errors++;
             sense(3, 0x11);                             /* unrecovered read error */
             return pad(expected - sent) ? -1 : 1;
         }
 #ifdef ECHO_PROBE
-        if (probe_hit(lba, k))
+        if (!L->sd && probe_hit(lba, k))
             probe_read(lba, k, data);           /* the USB probe's answer */
 #endif
         if (usb_in(data, k * 512))
@@ -171,7 +199,7 @@ static int command(const uint8_t *cb, uint32_t expected, int dir_in, uint32_t *r
     msc.last_op = cb[0];
     switch (cb[0]) {
     case 0x00:                                          /* TEST UNIT READY */
-        if (msc.ejected) {
+        if (L->ejected || (L->sd && !sd_present())) {
             sense(2, 0x3a);                             /* medium not present */
             return 1;
         }
@@ -195,23 +223,29 @@ static int command(const uint8_t *cb, uint32_t expected, int dir_in, uint32_t *r
         r[4] = 31;
         for (int i = 0; i < 28 && id[i]; i++)
             r[8 + i] = (uint8_t)id[i];
+        if (L->sd) {                                    /* "ECHO MINI SD" */
+            r[26] = 'S';
+            r[27] = 'D';
+        }
         for (int i = 32; i < 36; i++)
             if (!r[i])
                 r[i] = ' ';
         return reply(r, 36, expected, residue) ? -1 : 0;
     }
     case 0x1a:                                          /* MODE SENSE (6) */
-        r[0] = 3; r[1] = 0; r[2] = msc.writable ? 0 : 0x80; r[3] = 0;   /* write protect */
+        r[0] = 3; r[1] = 0; r[2] = L->writable ? 0 : 0x80; r[3] = 0;   /* write protect */
         return reply(r, 4, expected, residue) ? -1 : 0;
     case 0x5a:                                          /* MODE SENSE (10) */
         for (int i = 0; i < 8; i++)
             r[i] = 0;
         r[1] = 6;
-        r[3] = msc.writable ? 0 : 0x80;
+        r[3] = L->writable ? 0 : 0x80;
         return reply(r, 8, expected, residue) ? -1 : 0;
     case 0x1b:                                          /* START STOP UNIT */
-        if ((cb[4] & 3) == 2)
-            msc.ejected = 1;
+        if ((cb[4] & 3) == 2) {
+            L->ejected = 1;
+            msc.ejected = msc.lun[0].ejected && (msc.luns < 2 || msc.lun[1].ejected);
+        }
         return 0;
     case 0x1e:                                          /* PREVENT ALLOW MEDIUM REMOVAL */
     case 0x2f:                                          /* VERIFY (10) */
@@ -221,19 +255,19 @@ static int command(const uint8_t *cb, uint32_t expected, int dir_in, uint32_t *r
         for (int i = 0; i < 12; i++)
             r[i] = 0;
         r[3] = 8;
-        put_be32(r + 4, msc.count);
+        put_be32(r + 4, L->count);
         r[8] = 2;                                       /* formatted medium */
         r[10] = 2;                                      /* 512-byte blocks */
         return reply(r, 12, expected, residue) ? -1 : 0;
     case 0x25:                                          /* READ CAPACITY (10) */
-        put_be32(r, msc.count - 1);
+        put_be32(r, L->count - 1);
         put_be32(r + 4, 512);
         return reply(r, 8, expected, residue) ? -1 : 0;
     case 0x28:                                          /* READ (10) */
         e = read10(cb, expected, residue);
         return e;
     case 0x2a:                                          /* WRITE (10) */
-        if (msc.writable)
+        if (L->writable)
             return write10(cb, expected, residue);
         /* fall through */
     case 0x0a:                                          /* WRITE (6) */
@@ -251,13 +285,15 @@ static int command(const uint8_t *cb, uint32_t expected, int dir_in, uint32_t *r
 
 int msc_start(uint32_t base, uint32_t count, int writable)
 {
-    msc.base = base;
-    msc.count = count;
-    msc.writable = 0;
+    struct msc_lun *l = &msc.lun[0];
+    l->base = base;
+    l->count = count;
+    l->writable = l->ejected = l->sd = 0;
+    msc.luns = 1;
     if (writable) {
         if (emmc_user_area(base, count))
             return -1;
-        msc.writable = 1;
+        l->writable = 1;
     }
     msc.commands = msc.read_sectors = msc.written_sectors = msc.errors = 0;
     msc.last_op = 0;
@@ -265,6 +301,17 @@ int msc_start(uint32_t base, uint32_t count, int writable)
     armed = 0;
     sense(0, 0);
     return 0;
+}
+
+void msc_add_sd(uint32_t count, int writable)
+{
+    struct msc_lun *l = &msc.lun[1];
+    l->base = 0;
+    l->count = count;
+    l->writable = writable;
+    l->ejected = 0;
+    l->sd = 1;
+    msc.luns = 2;
 }
 
 void msc_poll(void)
@@ -294,6 +341,7 @@ void msc_poll(void)
         return;
     }
     msc.commands++;
+    L = &msc.lun[(c[13] & 15) < msc.luns ? c[13] & 15 : 0];
     uint32_t expected = c[8] | c[9] << 8 | c[10] << 16 | (uint32_t)c[11] << 24;
     int status = command(c + 15, expected, c[12] & 0x80, &residue);
     if (status < 0)

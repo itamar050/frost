@@ -291,7 +291,7 @@ static void handle_setup(void)
             ep0_stall();
         }
     } else if ((type & 0x60) == 0x20 && req == 0xfe) {  /* GET_MAX_LUN */
-        tmp[0] = 0;
+        tmp[0] = (uint8_t)usb.max_lun;
         ep0_send(tmp, 1, length);
     } else if ((type & 0x60) == 0x20 && req == 0xff) {  /* bulk-only mass storage reset */
         usb.bot_reset = 1;

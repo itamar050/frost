@@ -170,10 +170,12 @@ is open, except for the USB and system entries, which stop it.
 | USB loader mode (exit: RST) | restarts into the loader's USB mode, for recovery from a computer; leave it with the RST hole |
 
 **USB disk**: plug the cable, then choose the entry.
-- Leave with **BACK**, after ejecting the disk on the computer.
+- With a microSD card in, the computer sees **two drives**: the internal memory and the card
+  ("ECHO MINI SD"), both read only or both read/write as the entry says. Put the card in
+  before choosing the entry.
+- Leave with **BACK**, after ejecting the disk(s) on the computer. Ejecting both also ends it.
 - After a read/write session, the clock is set from the newest file the computer wrote, when
   the clock was not set or was behind that file.
-- The microSD card is not available over USB yet.
 
 ### Date and time
 

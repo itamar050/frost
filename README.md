@@ -28,7 +28,7 @@ a new interface, more formats and an equalizer.
 - **Hebrew and right-to-left text** in names and tags (ID3, Vorbis, APE, MP4, ASF).
 - **Button remapping** on the player or with `KEYMAP.TXT`.
 - **Bluetooth headphones** (since 1.2d).
-- 3.5 mm and 4.4 mm balanced outputs, microSD (FAT32/exFAT), USB disk mode.
+- 3.5 mm and 4.4 mm balanced outputs, microSD (FAT32/exFAT), USB disk mode (internal memory and microSD card as two drives).
 
 **Bluetooth headphones:** Main menu › Bluetooth, turn it on, search and press PLAY on yours. They reconnect by themselves next time.
 

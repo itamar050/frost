@@ -141,6 +141,12 @@ player doesn't use, such as video files and lossy 5.1, are not included either.
     the package), and the boot screen says when neither is available.
   - An older state kept in `NEWFWLOG.TXT` is read once and carried over.
 
+### USB disk: the microSD card too
+- Main menu → **USB disk**: with a microSD card in, the computer sees two drives, the internal
+  memory and the card ("ECHO MINI SD"). Read only or read/write, as the entry says. The card
+  must be in before the entry is chosen; taken out meanwhile, its drive says "no medium".
+  Eject both on the computer (or press BACK) to leave.
+
 ### Audiobooks
 - **What counts as a book:** any folder whose name, or the name of a folder above it, contains
   "audiobook", "book", "podcast", "ספרי שמע", "ספר שמע", "ספרים" or "פודקאסט". Any .m4b file

@@ -13,6 +13,7 @@ struct usb_state {
     int bot_reset;              /* mass storage reset request seen, cleared by the class code */
     int suspended;              /* no bus activity (host gone, port off, or asleep) */
     uint32_t suspend_since;     /* ticks() at the suspend */
+    int max_lun;                /* 1.2l: 1 with the microSD card as a second drive */
 };
 
 extern struct usb_state usb;
