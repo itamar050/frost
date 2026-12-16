@@ -478,6 +478,15 @@ int mp4_open(const struct fat_file *f, uint32_t seek_ms, struct mp4_track *t)
                  HP_WHY_AAC_TYPE;
         return MP4_EUNSUPPORTED;
     }
+    if (!alac && (cfg[1] & 2)) {
+        /* FROST 1.2m: "depends on core coder" set in an AAC-LC configuration (some audiobook
+         * encoders do it; there is no core coder in AAC-LC): the decoder takes it for scalable
+         * coding and refuses the file, other players ignore it. Cleared, with what follows it
+         * (the core coder's delay, the extension flag, any extension): plain AAC-LC remains. */
+        log_printf("mp4: AAC-LC config %x %x with dependsOnCoreCoder: cleared", cfg[0], cfg[1]);
+        cfg[1] &= ~3u;
+        cfg_len = 2;
+    }
     if (!alac) {
         t->rate = aac_rates[sri];
         t->channels = ch;
