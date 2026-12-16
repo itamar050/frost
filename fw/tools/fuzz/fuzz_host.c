@@ -34,6 +34,7 @@
 #if defined(T_MP4) || defined(T_AAC) || defined(T_TAGS)
 #include "mp4.h"
 #include "tags.h"
+#include "book.h"
 #endif
 #if defined(T_FAT)
 #include "fat.h"
@@ -330,11 +331,19 @@ static void run_one(const uint8_t *d, uint32_t n)
     static const uint32_t codecs[] = { HP_CODEC_MP3, HP_CODEC_AAC, HP_CODEC_FLAC, HP_CODEC_VORBIS,
                                        HP_CODEC_WAV, HP_CODEC_AIFF, HP_CODEC_MPC };
     struct tags t;
+    static struct chapters ch;                  /* the .m4b chapters too (chpl, QuickTime) */
     for (unsigned i = 0; i < sizeof codecs / sizeof *codecs; i++) {
+        memset(&t, 0, sizeof t);
+        t.ch = &ch;
         tags_read(&f, codecs[i], &t);
         if (getenv("FUZZ_V") && (t.title[0] || t.artist[0] || t.album[0]))
             fprintf(stderr, "  tags (codec %u): '%s' / '%s' / '%s' / %u\n", codecs[i], t.title,
                     t.artist, t.album, t.track);
+        if (getenv("FUZZ_V") && ch.n) {
+            fprintf(stderr, "  chapters (codec %u): %u\n", codecs[i], ch.n);
+            for (uint32_t k = 0; k < ch.n; k++)
+                fprintf(stderr, "    %u ms '%s'\n", ch.ms[k], ch.title[k]);
+        }
     }
 #elif defined(T_MP4)
     static uint8_t stream[1 << 20];

@@ -331,6 +331,7 @@ void ui_background(void)
  * meanwhile: one reopen at the end (player_seek_hint), whatever the number of steps. From a
  * pause the track plays again there; parked, only the position kept changes. ---- */
 int sk_on, sk_cur;
+int sk_hold;                                    /* 1.2n: PLAY / BACK held: the way it seeks */
 uint32_t sk_ms, sk_from, sk_key_ms;
 static uint32_t sk_step_ms;
 
@@ -359,7 +360,10 @@ void seek_move(int d, int repeat)
     if (repeat && now - sk_step_ms < 250)
         return;
     sk_step_ms = now;
-    uint32_t step = !repeat || held < 1500 ? 10000 : held < 4000 ? 30000 : 60000;
+    /* 1.2n: held longer, bigger steps (a book: from 30 s up to 5 min) */
+    uint32_t step = !repeat || held < 1500 ? 10000 : held < 4000 ? 30000 : held < 8000 ? 60000 : 300000;
+    if (repeat && q_book && step < 300000)
+        step = step == 10000 ? 30000 : step * 2;
     uint32_t max = player_heard.length_ms > 1000 ? player_heard.length_ms - 1000 : 0;
     if (d < 0)
         sk_ms = sk_ms > step ? sk_ms - step : 0;
@@ -369,7 +373,7 @@ void seek_move(int d, int repeat)
 
 void seek_end(int go)
 {
-    sk_on = 0;
+    sk_on = sk_hold = 0;
     uint32_t d = sk_ms > sk_from ? sk_ms - sk_from : sk_from - sk_ms;
     if (!go || d < 500 || sk_cur != q_cur || (!q_playing && !parked))
         return;

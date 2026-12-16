@@ -41,7 +41,7 @@ int book_play(const struct book *b);            /* back into a book: 0, or < 0 *
 void book_set(int on);                          /* the queue is (not) a book: the play mode */
 
 /* Chapters of an .m4b (Nero "chpl" box), read with the tags (tags.c) */
-#define CH_MAX   32
+#define CH_MAX   80                             /* 1.2n: was 32 */
 #define CH_TITLE 24
 struct chapters {
     uint32_t n;

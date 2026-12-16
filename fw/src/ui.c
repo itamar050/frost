@@ -473,6 +473,15 @@ void ui_main(void)
                 clock_low(0);                   /* the PLL back before acting (core B, audio) */
         } else if (!sys_screen_is_off() && ticks() - t_key > SCREEN_TIMEOUT_US)
             sys_screen_set(0);
+        if (sk_on && sk_hold) {                 /* 1.2n: forward / back with the key held */
+            if (!key_held()) {
+                seek_end(1);                    /* let go: there */
+                full = 1;
+            } else if (millis() - sk_key_ms >= 300) {
+                seek_move(sk_hold, 1);
+                quick = 1;
+            }
+        }
         if (sk_on && (millis() - sk_key_ms > SEEK_IDLE_MS || sk_cur != q_cur ||
                       (!q_playing && !parked))) {
             seek_end(1);                        /* no key for a while: go there (or the track */

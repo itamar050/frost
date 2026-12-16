@@ -681,14 +681,105 @@ static void mp4_chpl(struct tags *t, uint32_t b, uint32_t e)
     }
 }
 
+static uint32_t u32_at(uint32_t pos)
+{
+    const uint8_t *p;
+    return rd_at(pos, 4, &p) ? 0 : be32(p);
+}
+
+/* A box found down a path of boxes ("mdia", "minf", "stbl"...), from [b, e) */
+static int mp4_path(uint32_t b, uint32_t e, const char *const *path, uint32_t *pb, uint32_t *pe)
+{
+    for (; *path; path++)
+        if (mp4_find(b, e, *path, &b, &e))
+            return -1;
+    *pb = b;
+    *pe = e;
+    return 0;
+}
+
+/* FROST 1.2n: the chapters of an .m4b as a QuickTime chapter track (Apple's tools write only
+ * this): the track a tref/chap box names, a text track whose samples are the titles (a 16-bit
+ * length, then UTF-8, or UTF-16 after a BOM) and whose sample times are the chapters' starts.
+ * First the times and the places of the titles (the sample tables, in moov), then the titles
+ * in the order of the file (in mdat, anywhere in the file). */
+static void mp4_qtchap(struct tags *t, uint32_t mb, uint32_t me)
+{
+    struct chapters *c = t->ch;
+    const uint8_t *id, *p;
+    uint32_t want = 0, b, e, tb, next;
+    static const char *const tref_chap[] = { "tref", "chap", 0 };
+    for (uint32_t pos = mb; !mp4_box(pos, me, &id, &tb, &next); pos = next)
+        if (!__builtin_memcmp(id, "trak", 4) && !mp4_path(tb, next, tref_chap, &b, &e) && e - b >= 4)
+            want = u32_at(b);
+    for (uint32_t pos = mb; want && !mp4_box(pos, me, &id, &tb, &next); pos = next) {
+        if (__builtin_memcmp(id, "trak", 4) || mp4_find(tb, next, "tkhd", &b, &e) || rd_at(b, 1, &p) ||
+            u32_at(b + (p[0] ? 20 : 12)) != want)
+            continue;
+        static const char *const mdhd[] = { "mdia", "mdhd", 0 }, *const stbl[] = { "mdia", "minf", "stbl", 0 };
+        uint32_t sb, se, tts, tse, sz, sze, co, coe, sc, sce;
+        if (mp4_path(tb, next, mdhd, &b, &e) || rd_at(b, 1, &p))
+            return;
+        uint32_t scale = u32_at(b + (p[0] ? 20 : 12));
+        int wide = 0;
+        if (!scale || mp4_path(tb, next, stbl, &sb, &se) || mp4_find(sb, se, "stts", &tts, &tse) ||
+            mp4_find(sb, se, "stsz", &sz, &sze) || mp4_find(sb, se, "stsc", &sc, &sce) ||
+            (mp4_find(sb, se, "stco", &co, &coe) && (wide = 1, mp4_find(sb, se, "co64", &co, &coe))))
+            return;
+        uint32_t n = u32_at(sz + 8), fixed = u32_at(sz + 4), nt = u32_at(tts + 4), ns = u32_at(sc + 4),
+                 nc = u32_at(co + 4);
+        uint32_t at[CH_MAX], ti = 0, tleft = nt ? u32_at(tts + 8) : 0, si = 0, chunk = 1, in_chunk = 0;
+        uint64_t time = 0;
+        uint32_t off = nc ? u32_at(co + 8 + (wide ? 4 : 0)) : 0;
+        for (uint32_t i = 0; i < n && c->n < CH_MAX && nc; i++) {
+            c->ms[c->n] = (uint32_t)(time * 1000 / scale);
+            at[c->n++] = off;
+            off += fixed ? fixed : u32_at(sz + 12 + 4 * i);
+            while (!tleft && ++ti < nt)         /* the time of the next sample */
+                tleft = u32_at(tts + 8 + 8 * ti);
+            if (tleft) {
+                tleft--;
+                time += u32_at(tts + 12 + 8 * ti);
+            }
+            if (++in_chunk >= u32_at(sc + 12 + 12 * si)) {
+                in_chunk = 0;
+                if (++chunk > nc)
+                    break;
+                off = u32_at(co + 8 + (chunk - 1) * (wide ? 8 : 4) + (wide ? 4 : 0));
+                while (si + 1 < ns && u32_at(sc + 8 + 12 * (si + 1)) <= chunk)
+                    si++;                       /* the stsc entry of this chunk */
+            }
+        }
+        for (uint32_t i = 0; i < c->n; i++) {   /* the titles */
+            c->title[i][0] = 0;
+            if (rd_at(at[i], 2, &p))
+                continue;
+            uint32_t len = be16(p);
+            if (len > 4 * CH_TITLE)
+                len = 4 * CH_TITLE;
+            if (len && !rd_at(at[i] + 2, len, &p))
+                set_text(c->title[i], CH_TITLE, p, len, len >= 2 && ((p[0] == 0xfe && p[1] == 0xff) ||
+                                                                     (p[0] == 0xff && p[1] == 0xfe)) ? 1 : 3);
+        }
+        return;
+    }
+}
+
 static void mp4(struct tags *t)
 {
-    uint32_t b, e, end = rd.f->size, cb, ce;
-    if (mp4_find(0, end, "moov", &b, &e) || mp4_find(b, e, "udta", &b, &e))
+    uint32_t b, e, end = rd.f->size, cb, ce, mb, me;
+    if (mp4_find(0, end, "moov", &mb, &me))
         return;
-    if (!mp4_find(b, e, "chpl", &cb, &ce))
+    int ud = mp4_find(mb, me, "udta", &b, &e);
+    if (!ud && !mp4_find(b, e, "chpl", &cb, &ce))
         mp4_chpl(t, cb, ce);
-    if (mp4_find(b, e, "meta", &b, &e) || mp4_find(b + 4, e, "ilst", &b, &e))
+    if (t->ch && !t->ch->n) {                   /* 1.2n: no chpl: a QuickTime chapter track */
+        uint32_t lim = rd.lim;
+        rd.lim = 0xffffffffu;                   /* its titles may lie anywhere in the file */
+        mp4_qtchap(t, mb, me);
+        rd.lim = lim;
+    }
+    if (ud || mp4_find(b, e, "meta", &b, &e) || mp4_find(b + 4, e, "ilst", &b, &e))
         return;
     const uint8_t *id, *p;
     for (uint32_t pos = b, ib, next; !mp4_box(pos, e, &id, &ib, &next); pos = next) {

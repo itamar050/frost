@@ -186,6 +186,7 @@ extern int wired_level;
 extern int sk_on, sk_cur;
 extern uint32_t sk_ms, sk_from, sk_key_ms;
 uint32_t now_ms(void);                          /* the position shown */
+extern int sk_hold;
 void seek_begin(void);
 void seek_move(int d, int repeat);
 void seek_end(int go);

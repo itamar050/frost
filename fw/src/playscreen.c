@@ -1203,6 +1203,10 @@ int play_action(int a, int repeat)
         seek_begin();                           /* 10 s at once (a book: 30 s) */
         for (int k = 0; k < (q_book ? book_skip_s / 10 : 1); k++)
             seek_move(a == A_FWD ? 1 : -1, 0);
+        if (key_held() && sk_on) {              /* 1.2n: a held key goes on (ui_main), */
+            sk_hold = a == A_FWD ? 1 : -1;      /* faster and faster, until it is let go */
+            return UI_QUICK | UI_FULL;
+        }
         seek_end(1);
         return UI_QUICK | UI_FULL;
     }

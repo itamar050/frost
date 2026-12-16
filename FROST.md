@@ -162,7 +162,8 @@ player doesn't use, such as video files and lossy 5.1, are not included either.
   48 kHz, is heard within a second, and the badge says it ("BOOK 1.5x"). Times and bookmarks stay
   in the book's own time.
 - **Chapters:** the files of the book. Inside an .m4b, its own chapters with their titles from
-  the "chpl" chapter list (shown as "ch 2/12 · Title").
+  the "chpl" chapter list or, since 1.2n, the QuickTime chapter track (shown as "ch 2/12 ·
+  Title"); up to 80 chapters per file.
 - **The play screen of a book** has a BOOK badge and the chapter line, plays in order (no
   shuffle or repeat), and has its own keys (Main menu → Buttons → audiobook, or `[audiobook]`
   in KEYMAP.TXT):
@@ -170,20 +171,16 @@ player doesn't use, such as video files and lossy 5.1, are not included either.
   | Key | Audiobook |
   |---|---|
   | PLAY | play / pause (5 s back after a pause over a minute) |
-  | PLAY held | forward 30 s |
+  | PLAY held | forward 30 s; kept held: on and on, faster (30 s, 1 min, 2 min, then 5 min steps) until let go |
   | BACK | start of the chapter, or the one before |
-  | BACK held | back 30 s |
+  | BACK held | back 30 s; kept held: the same, backwards |
   | VOL+ then VOL- | next chapter |
   | VOL+ / VOL- | volume |
 
 - **Sleep timer** (Main menu → Sleep timer): 15, 30, 45, 60 or 90 min, or **end of chapter**.
   The music pauses (end of chapter: stopped at the start of the next one) and the screen goes
   off. A moon and the minutes left show in the status line.
-- **Not supported:** speed control. That would need a time-stretch on the audio core, which is
-  a big job.
 - **Not supported:** Audible files (.aa/.aax), which are DRM-protected.
-- **Not supported:** chapters stored only as a QuickTime chapter track. Most tools also write
-  the "chpl" list.
 
 ### Play modes
 **Shuffle all music** (1.2b, main menu, third line): every track of the microSD card (or of the
