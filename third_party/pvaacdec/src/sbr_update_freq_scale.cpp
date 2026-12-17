@@ -87,6 +87,7 @@ Copyright (c) ISO/IEC 2002.
 
 #include    "sbr_update_freq_scale.h"
 #include    "shellsort.h"
+#include    "sbr_constants.h"          /* FROST: MAX_FREQ_COEFFS */
 
 #include    "pv_pow2.h"
 #include    "pv_log2.h"
@@ -189,6 +190,11 @@ void sbr_update_freq_scale(Int32 * v_k_master,
                 tmp_q1 = (tmp_q1 + 32) >> 6;
 
                 numBands = tmp_q1 << 1;
+                if (numBands < 1 || numBands > MAX_SECOND_REGION)
+                {
+                    *h_num_bands = 0;   /* FROST: out of d[] (sbr_reset_dec refuses 0 bands) */
+                    return;
+                }
 
 
                 CalcBands(d, k[0], k[1], numBands);                                    /* CalcBands => d   */
@@ -209,6 +215,12 @@ void sbr_update_freq_scale(Int32 * v_k_master,
                 tmp_q1 = (tmp_q1 + 16) >> 5;
 
                 numBands2 = tmp_q1 << 1;
+                if (numBands2 < 1 || numBands2 > MAX_SECOND_REGION ||
+                        *h_num_bands + numBands2 > MAX_FREQ_COEFFS)
+                {
+                    *h_num_bands = 0;   /* FROST: out of d2[], v_k_master[] */
+                    return;
+                }
 
                 CalcBands(d2, k[reg], k[reg+1], numBands2);                            /* CalcBands => d   */
                 shellsort(d2, numBands2);                                              /* SortBands sort d */
@@ -263,6 +275,11 @@ void sbr_update_freq_scale(Int32 * v_k_master,
         }
 
         k2_diff = usb - k2_achived;
+        if (numBands < 1 || numBands > MAX_FREQ_COEFFS)
+        {
+            *h_num_bands = 0;           /* FROST: out of diff_tot[], v_k_master[] */
+            return;
+        }
 
         for (i = 0; i < numBands; i++)
         {
@@ -284,6 +301,11 @@ void sbr_update_freq_scale(Int32 * v_k_master,
         /* Adjust diff vector to get spec. SBR range */
         while (k2_diff != 0)
         {
+            if (i < 0 || i >= numBands)
+            {
+                *h_num_bands = 0;       /* FROST: walked out of diff_tot[] */
+                return;
+            }
             diff_tot[i] -=  incr;
             i += incr;
             k2_diff += incr;

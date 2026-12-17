@@ -69,6 +69,7 @@
 typedef struct
 {
     UChar *char_ptr;
+    UChar *char_end;            /* FROST: the end of the data: zeros are read after it */
     UInt32 buffered_bits;
     UInt32 buffer_word;
     UInt32 nrBitsRead;

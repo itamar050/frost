@@ -403,6 +403,10 @@ Int get_audio_specific_config(tDec_Int_File   * const pVars)
                                      pInputStream);*/
             getbits(LEN_SAMP_RATE, pInputStream);
         }
+        if (extensionSamplingFrequencyIndex > 0xb)
+        {
+            status = 1;     /* FROST: as the core's rate, 12 rates (13 to 15 read past samp_rate_info) */
+        }
 
         audioObjectType = (tMP4AudioObjectType) get9_n_lessbits(LEN_OBJ_TYPE ,
                           pInputStream);
@@ -459,6 +463,10 @@ Int get_audio_specific_config(tDec_Int_File   * const pVars)
                         get9_n_lessbits( /* extensionSamplingFrequencyIndex */
                             LEN_SAMP_RATE_IDX,
                             pInputStream);
+                    if (extensionSamplingFrequencyIndex > 0xb)
+                    {
+                        return 1;   /* FROST: 12 rates (13 to 15 read past samp_rate_info) */
+                    }
                     if (pVars->aacPlusEnabled == true)
                     {
 #ifdef AAC_PLUS

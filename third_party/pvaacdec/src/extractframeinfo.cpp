@@ -206,6 +206,10 @@ SBR_ERROR extractFrameInfo(BIT_BUFFER     * hBitBuf,
             temp = buf_getbits(hBitBuf, SBR_ENV_BITS);   /* 2 bits */
 
             bs_num_env = 1 << temp;
+            if (bs_num_env > 4)         /* FROST: 1, 2 or 4 (8 wrote past f[], tE[]) */
+            {
+                return SBRDEC_INVALID_BITSTREAM;
+            }
 
 
             f[0] = buf_getbits(hBitBuf, SBR_RES_BITS);   /* 1 bit */
@@ -277,6 +281,10 @@ SBR_ERROR extractFrameInfo(BIT_BUFFER     * hBitBuf,
             bs_num_rel_1  = buf_getbits(hBitBuf, SBR_NUM_BITS);
 
             bs_num_env = bs_num_rel_0 + bs_num_rel_1 + 1;
+            if (bs_num_env > MAX_ENVELOPES)   /* FROST: at most 5 (7 wrote past f[], tE[]) */
+            {
+                return SBRDEC_INVALID_BITSTREAM;
+            }
 
             for (k = 0; k < bs_num_rel_0; k++)
             {                                                 /* 2 bits */
@@ -307,6 +315,12 @@ SBR_ERROR extractFrameInfo(BIT_BUFFER     * hBitBuf,
 
     };
 
+
+    /* FROST: the pointer names an envelope border (a larger one gave negative indexes below) */
+    if (bs_pointer > bs_num_env + 1)
+    {
+        return SBRDEC_INVALID_BITSTREAM;
+    }
 
     /*
      * Calculate the framing.
@@ -424,6 +438,15 @@ SBR_ERROR extractFrameInfo(BIT_BUFFER     * hBitBuf,
     if ((tE[bs_num_env] < tE[0]) || (tE[0] < 0))
     {
         err = SBRDEC_INVALID_BITSTREAM;
+    }
+    /* FROST: borders in time order within the frame's 16 + 3 time slots (they index the time
+     * slots of the envelope calculation) */
+    for (env = 1; env <= bs_num_env; env++)
+    {
+        if (tE[env] < tE[env - 1] || tE[env] > 16 + 3)
+        {
+            return SBRDEC_INVALID_BITSTREAM;
+        }
     }
 
 

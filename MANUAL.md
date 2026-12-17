@@ -197,7 +197,7 @@ hand.
 
 | Message | Meaning |
 |---|---|
-| **Cannot play**: name, what went wrong, what to do | the track chosen could not be played, nor the next ones of the queue. What went wrong: an empty file; a damaged file (or not what its name says); a variant of a format the player does not play, with the reason (more than 2 channels, floating-point or compressed WAV/AIFF, HE-AAC, another AAC profile, multichannel Opus, a bit depth, too large for the memory); a read error; an internal error (please report it with `NEWFWLOG.TXT`). Shown 3 s, then the browser; the log has the same line, `error:` |
+| **Cannot play**: name, what went wrong, what to do | the track chosen could not be played, nor the next ones of the queue. What went wrong: an empty file; a damaged file (or not what its name says); a variant of a format the player does not play, with the reason (more than 2 channels, floating-point or compressed WAV/AIFF, an HE-AAC variant, another AAC profile, multichannel Opus, a bit depth, too large for the memory); a read error; an internal error (please report it with `NEWFWLOG.TXT`). Shown 3 s, then the browser; the log has the same line, `error:` |
 | **Low battery** / plug the USB cable | under 3.425 V (about 45 minutes of playback left). With music, three beeps, then one every 5 min |
 | **Battery empty** | under 3.3 V for 30 s. Two low beeps, a pause, then the player powers off; the position is saved. Under 3.35 V the player does not start |
 | **SD card (not readable)** | the card could not be read; take it out and insert it again |
@@ -215,7 +215,7 @@ the next one.
 | MP3 | `.mp3` | ID3v2 tags, ReplayGain from ID3v2 |
 | Ogg Vorbis | `.ogg` | not played: floor 0 (encoders before 2001) and blocks over 4096 samples (no current encoder makes them) |
 | Opus | `.opus` | R128 gain tags |
-| AAC | `.m4a`, `.m4b`, `.mp4` | AAC-LC, mono or stereo; iTunes tags and ReplayGain; gapless |
+| AAC | `.m4a`, `.m4b`, `.mp4` | AAC-LC and HE-AAC v1 and v2 (SBR, parametric stereo; 1.2o), mono or stereo; iTunes tags and ReplayGain; gapless |
 | ALAC | `.m4a`, `.m4b`, `.mp4` | Apple Lossless, 16, 20 or 24 bits, mono or stereo; iTunes tags and ReplayGain |
 | Musepack | `.mpc`, `.mp+`, `.mpp` | SV7 and SV8; APEv2 tags and ReplayGain; gapless |
 
@@ -223,7 +223,8 @@ Sample rates from 8 to 192 kHz: 8, 11.025, 12, 16, 22.05, 24, 32, 44.1, 48, 64, 
 176.4 and 192 kHz, played as they are; any other rate is upsampled on the HiFi core. Tracks play gapless: the next track is queued behind the
 end of the current one.
 
-Not supported yet: HE-AAC, AAC in `.aac` files; floating-point WAV and AIFF. Files of 4 GiB or more are not
+Not supported yet: AAC in `.aac` files; floating-point WAV and AIFF. An HE-AAC file whose set-up does not say so
+(rare: "implicit" signalling) plays its AAC core only, at half the rate, without the high frequencies. Files of 4 GiB or more are not
 listed.
 
 Storage:

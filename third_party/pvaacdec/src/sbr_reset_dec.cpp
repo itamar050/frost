@@ -172,6 +172,23 @@ SBR_ERROR sbr_reset_dec(SBR_FRAME_DATA * hFrameData,
 
     }
 
+    /* FROST: the master table checked before it is used as band and subband indexes: 1 to
+     * MAX_FREQ_COEFFS bands, strictly increasing, within the 64 QMF subbands, the crossover
+     * band inside it (corrupt header values gave negative indexes and writes past the tables) */
+    if (sbrDec->Num_Master < 1 || sbrDec->Num_Master > MAX_FREQ_COEFFS ||
+            headerData->xover_band >= sbrDec->Num_Master || sbrDec->V_k_master[0] < 0 ||
+            sbrDec->V_k_master[sbrDec->Num_Master] > 64)
+    {
+        return SBRDEC_ILLEGAL_SCFACTORS;
+    }
+    for (i = 1; i <= sbrDec->Num_Master; i++)
+    {
+        if (sbrDec->V_k_master[i] <= sbrDec->V_k_master[i - 1])
+        {
+            return SBRDEC_ILLEGAL_SCFACTORS;
+        }
+    }
+
     /*Derive Hiresolution from master frequency function*/
 
     sbrDec->NSfb[HI] = sbrDec->Num_Master - headerData->xover_band;
@@ -208,14 +225,15 @@ SBR_ERROR sbr_reset_dec(SBR_FRAME_DATA * hFrameData,
     lsb = sbrDec->FreqBandTable[LOW_RES][0];
     usb = sbrDec->FreqBandTable[LOW_RES][sbrDec->NSfb[LOW_RES]];
 
+    if ((lsb > 32) || (usb - lsb <= 0) || (usb > 64))
+    {
+        return SBRDEC_ILLEGAL_SCFACTORS;   /* invalid bands (FROST: checked before they are
+                                            * kept: the QMF analysis used 33 bands or more) */
+    }
+
     sbrDec->lowSubband  = lsb;
     sbrDec->highSubband = usb;
     sbrDec->noSubbands  = usb - lsb;
-
-    if ((lsb > 32) || (sbrDec->noSubbands <= 0))
-    {
-        return SBRDEC_ILLEGAL_SCFACTORS;   /* invalid bands */
-    }
 
     /* Calculate number of noise bands */
     if (headerData->noise_bands == 0)

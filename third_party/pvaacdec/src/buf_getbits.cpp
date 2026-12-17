@@ -133,8 +133,15 @@ UInt32 buf_getbits(BIT_BUFFER * hBitBuf, Int32 n)
     /* read bits from MSB side */
     if (hBitBuf->buffered_bits <= 16)
     {
-        hBitBuf->buffer_word    = (hBitBuf->buffer_word << 16) | (*(hBitBuf->char_ptr++) << 8);
-        hBitBuf->buffer_word   |= *(hBitBuf->char_ptr++);
+        if (hBitBuf->char_ptr + 2 <= hBitBuf->char_end)     /* FROST: zeros after the end */
+        {
+            hBitBuf->buffer_word    = (hBitBuf->buffer_word << 16) | (*(hBitBuf->char_ptr++) << 8);
+            hBitBuf->buffer_word   |= *(hBitBuf->char_ptr++);
+        }
+        else
+        {
+            hBitBuf->buffer_word <<= 16;
+        }
         hBitBuf->buffered_bits += 16;
     }
 
@@ -152,8 +159,15 @@ UInt32 buf_get_1bit(BIT_BUFFER * hBitBuf)
     /* read bits from MSB side */
     if (hBitBuf->buffered_bits <= 16)
     {
-        hBitBuf->buffer_word    = (hBitBuf->buffer_word << 16) | (*(hBitBuf->char_ptr++) << 8);
-        hBitBuf->buffer_word   |= *(hBitBuf->char_ptr++);
+        if (hBitBuf->char_ptr + 2 <= hBitBuf->char_end)     /* FROST: zeros after the end */
+        {
+            hBitBuf->buffer_word    = (hBitBuf->buffer_word << 16) | (*(hBitBuf->char_ptr++) << 8);
+            hBitBuf->buffer_word   |= *(hBitBuf->char_ptr++);
+        }
+        else
+        {
+            hBitBuf->buffer_word <<= 16;
+        }
         hBitBuf->buffered_bits += 16;
     }
 

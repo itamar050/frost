@@ -36,6 +36,9 @@ The firmware's own code, unchanged, built for the PC:
 A core B codec is opened as on the device (`codec_open()`), then decodes up to 400 blocks
 (`codec_run()`). Core A code reads the file through a stand-in for `fat_pread()`. The `aac`
 target goes through the real input ring at the address core B uses, as `player.c` does.
+Since 1.2o, `aac` and `aacpkt` build pvaacdec with AAC+ (SBR, parametric stereo) as the firmware
+does, and as 32-bit code (`-m32`) when gcc can (gcc-multilib): parametric stereo carves its
+pointer arrays out of 32-bit words, so a 64-bit build faults on HE-AAC v2 where core B does not.
 
 The `fat` input is a disk given as records: a 32-bit sector number (little endian), then the
 512 bytes of that sector; the other sectors read as zeros, and those past 2 GiB as a read error.

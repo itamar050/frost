@@ -164,6 +164,11 @@ player doesn't use, such as video files and lossy 5.1, are not included either.
 - **Chapters:** the files of the book. Inside an .m4b, its own chapters with their titles from
   the "chpl" chapter list or, since 1.2n, the QuickTime chapter track (shown as "ch 2/12 ·
   Title"); up to 80 chapters per file.
+- **HE-AAC** (1.2o): .m4b and .m4a books in HE-AAC (SBR) and HE-AAC v2 (SBR + parametric
+  stereo), the usual low-bitrate audiobook formats, play at their full rate and stereo, when the
+  file's set-up says HE-AAC (Apple, fdkaac, ffmpeg with libfdk_aac and most tools do). The
+  decoder works about 1.5x (HE-AAC) to 2.5x (v2) harder than for AAC-LC, still well within core
+  B.
 - **The play screen of a book** has a BOOK badge and the chapter line, plays in order (no
   shuffle or repeat), and has its own keys (Main menu → Buttons → audiobook, or `[audiobook]`
   in KEYMAP.TXT):

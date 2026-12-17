@@ -153,13 +153,17 @@ Int32 sbr_crc_check(BIT_BUFFER * hBitBuf, UInt32 NrBits)
      */
 
     BitBufferCRC.char_ptr       = hBitBuf->char_ptr;
+    BitBufferCRC.char_end       = hBitBuf->char_end;
     BitBufferCRC.buffer_word    = hBitBuf->buffer_word;
     BitBufferCRC.buffered_bits  = hBitBuf->buffered_bits;
     BitBufferCRC.nrBitsRead     = hBitBuf->nrBitsRead;
     BitBufferCRC.bufferLen      = hBitBuf->bufferLen;
 
 
-    NrCrcBits = min(NrBits, BitBufferCRC.bufferLen - BitBufferCRC.nrBitsRead);
+    /* FROST: none when the length is negative (a 1-byte element) or nothing is left; as
+     * unsigned values that was some 4 G bits, read through the decoder's memory and past it */
+    Int32 left = BitBufferCRC.bufferLen - BitBufferCRC.nrBitsRead;
+    NrCrcBits = (Int32)NrBits <= 0 || left <= 0 ? 0 : min(NrBits, (UInt32)left);
 
 
     CrcStep = NrCrcBits / MAXCRCSTEP;

@@ -1,4 +1,6 @@
 PacketVideo AAC decoder, from AOSP (platform/frameworks/base, tag android-4.0.4_r2.1,
-media/libstagefright/codecs/aacdec), unmodified except six bounds checks marked "ECHO MINI" (ETUDE §63, found by fuzzing); SoftAAC.cpp/.h (the Android wrapper) left out.
-Apache License 2.0 (see NOTICE). Built for core B without AAC_PLUS (AAC-LC only): the SBR and
-parametric stereo files compile to nothing. ETUDE §54-55.
+media/libstagefright/codecs/aacdec), unmodified except six bounds checks marked "ECHO MINI" (ETUDE §63, found by fuzzing) and, since
+FROST 1.2o, checks in the SBR and parametric stereo parts marked "FROST" (also found by fuzzing,
+see docs/FUZZING.md); SoftAAC.cpp/.h (the Android wrapper) left out.
+Apache License 2.0 (see NOTICE). Built for core B with AAC_PLUS, HQ_SBR and PARAMETRICSTEREO
+since FROST 1.2o (HE-AAC v1 and v2; before, AAC-LC only). ETUDE §54-55.

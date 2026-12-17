@@ -158,13 +158,20 @@ static uint32_t chunk_offset(uint32_t c)
 }
 
 /* stsc entry i: frames per chunk; and the first chunk (1-based) of entry i + 1 */
-static uint32_t stsc_entry(uint32_t i, uint32_t *next_first)
+static uint32_t stsc_entry(uint32_t i, uint32_t *next_first, uint32_t *first)
 {
-    const uint8_t *e = entry(&stsc, i), *n = entry(&stsc, i + 1);
+    /* FROST 1.2o: entry i read before entry i + 1, which can move the table's window (an entry
+     * pointer is only good until the next read: entry i was read from the wrong bytes when the
+     * two were in different windows, and the file was not played) */
+    const uint8_t *e = entry(&stsc, i);
+    uint32_t fc = e ? be32(e) : 1, spc = e ? be32(e + 4) : 1;
     if (!e)
         failed = 1;
+    const uint8_t *n = entry(&stsc, i + 1);
     *next_first = n ? be32(n) : 0xffffffffu;
-    return e ? be32(e + 4) : 1;
+    if (first)
+        *first = fc;
+    return spc;
 }
 
 /* Frame 'smp' found from scratch: the stsc runs walked up to it, then the sizes before it in its
@@ -174,8 +181,7 @@ static void locate(uint32_t k)
     uint32_t first = 0, next;                   /* first frame of the run */
     stsc_i = 0;
     for (;;) {
-        const uint8_t *e = entry(&stsc, stsc_i);
-        uint32_t spc = stsc_entry(stsc_i, &next), fc = e ? be32(e) : 1;
+        uint32_t fc, spc = stsc_entry(stsc_i, &next, &fc);
         uint32_t chunks = next == 0xffffffffu ? stco.count - (fc - 1) : next - fc;
         if (failed || !spc)
             return;
@@ -208,7 +214,7 @@ static void next_sample(void)
         chunk_first = smp;
         if (chunk + 1 == stsc_next) {
             stsc_i++;
-            chunk_n = stsc_entry(stsc_i, &stsc_next);
+            chunk_n = stsc_entry(stsc_i, &stsc_next, 0);
         }
         pos = chunk_offset(chunk);
     } else
@@ -397,6 +403,15 @@ static int esds_config(const struct box *esds, uint8_t *cfg, uint32_t *cfg_len)
     return -1;
 }
 
+/* n bits (n <= 25) of the configuration from bit 'at', MSB first; zeros past its end */
+static uint32_t cfg_bits(const uint8_t *c, uint32_t len, uint32_t at, uint32_t n)
+{
+    uint32_t v = 0;
+    for (; n; n--, at++)
+        v = v << 1 | (at / 8 < len ? c[at / 8] >> (7 - at % 8) & 1 : 0);
+    return v;
+}
+
 static const uint32_t aac_rates[13] = { 96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050,
                                         16000, 12000, 11025, 8000, 7350 };
 
@@ -469,16 +484,30 @@ int mp4_open(const struct fat_file *f, uint32_t seek_ms, struct mp4_track *t)
     }
     if (!alac && (esds_config(&esds, cfg, &cfg_len) || cfg_len < 2))
         return MP4_EFORMAT;
-    uint32_t aot = cfg[0] >> 3, sri = (cfg[0] & 7) << 1 | cfg[1] >> 7, ch = cfg[1] >> 3 & 15;
-    if (!alac && (aot != 2 || sri > 12 || ch < 1 || ch > 2 || (cfg[1] & 4))) {
-        log_printf("mp4: audio object type %u, rate index %u, %u channels%s: not played (AAC-LC "
-                   "only, mono or stereo, 1024-sample frames)", aot, sri, ch,
-                   cfg[1] & 4 ? ", 960-sample frames" : "");
-        t->why = aot == 5 || aot == 29 ? HP_WHY_HEAAC : ch < 1 || ch > 2 ? HP_WHY_CHANNELS :
+    /* FROST 1.2o: HE-AAC when the configuration says so, read as the decoder does: object type
+     * 5 or 29 (SBR, SBR + parametric stereo) with the output rate and the AAC object type after
+     * it, or AAC-LC with an SBR sync extension after its GASpecificConfig (backward compatible).
+     * AAC-LC alone stays AAC-LC at its own rate (SBR left unsaid, "implicit", plays its core as
+     * before: the decoder's guess would double the rate of every AAC-LC at 24 kHz or less, and
+     * without SBR data its output is wrong). up: the output rate over the core's (2: 2048 frames
+     * per packet); the track is counted at the output rate */
+    uint32_t aot = cfg_bits(cfg, cfg_len, 0, 5), sri = cfg_bits(cfg, cfg_len, 5, 4);
+    uint32_t ch = cfg_bits(cfg, cfg_len, 9, 4), inner = aot, xsri = 13, ga = 13, up = 1;
+    if (!alac && (aot == 5 || aot == 29)) {
+        xsri = cfg_bits(cfg, cfg_len, 13, 4);
+        inner = cfg_bits(cfg, cfg_len, 17, 5);
+        ga = 22;
+    }
+    uint32_t fl960 = cfg_bits(cfg, cfg_len, ga, 1);
+    if (!alac && (inner != 2 || sri > 12 || ch < 1 || ch > 2 || fl960 || (ga == 22 && xsri > 11))) {
+        log_printf("mp4: audio object type %u (%u), rate index %u (%u), %u channels%s: not played "
+                   "(AAC-LC or HE-AAC, mono or stereo, 1024-sample frames)", aot, inner, sri, xsri,
+                   ch, fl960 ? ", 960-sample frames" : "");
+        t->why = ch < 1 || ch > 2 ? HP_WHY_CHANNELS : aot == 5 || aot == 29 ? HP_WHY_HEAAC :
                  HP_WHY_AAC_TYPE;
         return MP4_EUNSUPPORTED;
     }
-    if (!alac && (cfg[1] & 2)) {
+    if (!alac && ga == 13 && cfg_bits(cfg, cfg_len, 14, 1)) {
         /* FROST 1.2m: "depends on core coder" set in an AAC-LC configuration (some audiobook
          * encoders do it; there is no core coder in AAC-LC): the decoder takes it for scalable
          * coding and refuses the file, other players ignore it. Cleared, with what follows it
@@ -488,7 +517,12 @@ int mp4_open(const struct fat_file *f, uint32_t seek_ms, struct mp4_track *t)
         cfg_len = 2;
     }
     if (!alac) {
-        t->rate = aac_rates[sri];
+        if (ga == 13 && cfg_bits(cfg, cfg_len, 16, 11) == 0x2b7 && cfg_bits(cfg, cfg_len, 27, 5) == 5)
+            xsri = cfg_bits(cfg, cfg_len, 32, 1) ? cfg_bits(cfg, cfg_len, 33, 4) : 0;  /* 0: no SBR */
+        if (xsri <= 12)                         /* signalled: twice the core rate, or not doubled */
+            up = aac_rates[xsri] == 2 * aac_rates[sri] ? 2 : 1;
+        flen = 1024 * up;
+        t->rate = aac_rates[sri] * up;
         t->channels = ch;
         t->bits = 16;
         t->codec = HP_CODEC_AAC;
@@ -532,7 +566,12 @@ int mp4_open(const struct fat_file *f, uint32_t seek_ms, struct mp4_track *t)
             sum = sum * t->rate / ts;
         t->length = sum && sum <= decoded ? (uint32_t)sum : decoded;
         t->padding = decoded - t->length;
-    } else if (find_itunsmpb(&moov, t) || t->delay + t->length > decoded) {
+    } else if (find_itunsmpb(&moov, t) ||
+               (up == 2 && (uint64_t)t->delay + t->padding + t->length == decoded / 2 &&
+                (t->delay *= 2, t->padding *= 2, t->length *= 2, 0)) ||
+               t->delay + t->length > decoded) {
+        /* (HE-AAC: iTunSMPB counted at the core's rate, as Apple and fdkaac write it, when
+         * its three numbers add up to the packets at that rate: doubled) */
         struct box edts, elst, mvhd;
         uint32_t movie_ts = 0;
         t->delay = t->padding = 0;
@@ -575,7 +614,7 @@ int mp4_open(const struct fat_file *f, uint32_t seek_ms, struct mp4_track *t)
     if (failed)
         return MP4_EREAD;
     log_printf("mp4: %s %u Hz, %u ch, %u bits, %u packets of %u, delay %u, padding %u, length %u; "
-               "start at packet %u (skip %u)", alac ? "ALAC" : "AAC-LC", t->rate, t->channels, t->bits,
+               "start at packet %u (skip %u)", alac ? "ALAC" : up == 2 ? "HE-AAC" : "AAC-LC", t->rate, t->channels, t->bits,
                total, flen, t->delay, t->padding, t->length, start, h->skip);
     return MP4_OK;
 }

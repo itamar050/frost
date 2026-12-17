@@ -14,6 +14,7 @@ COV="-fsanitize-coverage=trace-pc"
 CF="${OPT:--O1} -g -w -std=gnu99 -funsigned-char -I$FW/hifi -I$FW/src"
 OUT=build/$T; mkdir -p $OUT
 REN=""
+M32=""
 TREM_SRC=""
 for f in bitwise codebook dsp floor1 floor_lookup info mapping0 mdct misc res012; do TREM_SRC="$TREM_SRC $TREM/$f.c"; done
 case $T in
@@ -41,8 +42,12 @@ tags)   DEF=-DT_TAGS; INC="-I$FW/src"; SRC="$FW/src/tags.c";;
 fat)    DEF=-DT_FAT; INC="-I$FW/src"; SRC="$FW/src/fat.c";;
 aac|aacpkt)
         PA=$TP/pvaacdec/src
-        DEF="-DT_$(echo $T | tr a-z A-Z) -DECHO_NO_HWFFT -DOSCL_IMPORT_REF= -DOSCL_EXPORT_REF="; INC="-I$FW/src -I$PA"
+        DEF="-DT_$(echo $T | tr a-z A-Z) -DECHO_NO_HWFFT -DOSCL_IMPORT_REF= -DOSCL_EXPORT_REF= -DAAC_PLUS -DHQ_SBR -DPARAMETRICSTEREO"; INC="-I$FW/src -I$PA"
         SRC="$FW/hifi/codec_aac.c $(ls $PA/*.cpp)"
+        # 32-bit when the compiler can (gcc-multilib): the decoder's parametric stereo carves
+        # pointer arrays out of Int32 memory, as on core B; a 64-bit build faults on HE-AAC v2
+        echo 'int main(void){return 0;}' | gcc -m32 $SAN -x c - -o $OUT/m32 2>/dev/null && M32=-m32
+        rm -f $OUT/m32
         [ $T = aac ] && SRC="$FW/src/mp4.c $SRC";;
 mp3)    PM=$TP/pvmp3dec
         DEF=-DT_MP3; INC="-I$PM/include -I$PM/src"
@@ -63,11 +68,11 @@ for s in $SRC; do
   *.cpp) o=$OUT/$(basename $(dirname $s))_$(basename $s .cpp).o
          # shifts of 32 bits or more: arithmetic on ARM (sign fill), used by the PV decoders on
          # valid files (ms_synt.cpp); not a memory error, so not checked here
-         g++ $CXXF $S -fno-sanitize=shift $COV $DEF $INC -c $s -o $o;;
+         g++ $M32 $CXXF $S -fno-sanitize=shift,alignment $COV $DEF $INC -c $s -o $o;;
   *)     o=$OUT/$(basename $(dirname $s))_$(basename $s .c).o
-         gcc $CF $S $COV $DEF $INC $REN -c $s -o $o;;
+         gcc $M32 $CF $S $COV $DEF $INC $REN -c $s -o $o;;
   esac
   OBJS="$OBJS $o"
 done
-gcc $CF $SAN $DEF $INC fuzz_host.c $OBJS -o $OUT/fuzz
+gcc $M32 $CF $SAN $DEF $INC fuzz_host.c $OBJS -o $OUT/fuzz
 echo "$(pwd)/$OUT/fuzz"

@@ -173,6 +173,7 @@ SBR_ERROR sbr_read_data(SBRDECODER_DATA * self,
     bitBuf.nrBitsRead     = 0;
 
     bitBuf.char_ptr  =  stream->sbrElement[0].Data;
+    bitBuf.char_end  =  stream->sbrElement[0].Data + MAXSBRBYTES;   /* FROST */
     bitBuf.bufferLen = (stream->sbrElement[0].Payload) << 3;
 
 

@@ -285,6 +285,8 @@ Int32 ps_init_stereo_mixing(STRUCT_PS_DEC *pms,
              */
 
             tmp = pms->aaIidIndex[env][bin];
+            /* FROST: clamped to the standard's range (corrupt deltas read past the tables) */
+            tmp = tmp < -noIidSteps ? -noIidSteps : tmp > noIidSteps ? noIidSteps : tmp;
 
             /*
              *  Intensity differences
@@ -310,6 +312,7 @@ Int32 ps_init_stereo_mixing(STRUCT_PS_DEC *pms,
              *  alpha(b) = (1/2)*arccos( gamma(b))
              */
             tmp = pms->aaIccIndex[env][bin];
+            tmp = tmp < 0 ? 0 : tmp > NO_ICC_LEVELS - 1 ? NO_ICC_LEVELS - 1 : tmp;   /* FROST */
 
             cos_alpha = cos_alphas[ tmp];
             sin_alpha = sin_alphas[ tmp];
@@ -390,6 +393,8 @@ Int32 ps_init_stereo_mixing(STRUCT_PS_DEC *pms,
              */
 
             tmp = pms->aaIidIndex[env][bin];
+            /* FROST: clamped to the standard's range (corrupt deltas read past the tables) */
+            tmp = tmp < -noIidSteps ? -noIidSteps : tmp > noIidSteps ? noIidSteps : tmp;
 
             /*
              *  Intensity differences
@@ -415,6 +420,7 @@ Int32 ps_init_stereo_mixing(STRUCT_PS_DEC *pms,
              *  alpha(b) = (1/2)*arccos( gamma(b))
              */
             tmp = pms->aaIccIndex[env][bin];
+            tmp = tmp < 0 ? 0 : tmp > NO_ICC_LEVELS - 1 ? NO_ICC_LEVELS - 1 : tmp;   /* FROST */
 
             cos_alpha = cos_alphas[ tmp];
             sin_alpha = sin_alphas[ tmp];

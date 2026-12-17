@@ -1,25 +1,28 @@
 /* AAC-LC for our core B runtime (ETUDE §55), with the PacketVideo decoder of AOSP
- * (third_party/pvaacdec, Apache-2.0, built without AAC+). Core A reads the MP4 container and its
- * tables and feeds a packet stream (hifi_proto.h): a header, the AudioSpecificConfig, then each
- * AAC frame with its length. The decoder gives 1024 frames of 16-bit interleaved stereo per AAC
- * frame (it duplicates mono itself: desiredChannels 2); the frames the header says to skip (the
- * encoder delay, or what comes before a seek target) and those past the length (the padding)
- * are dropped. */
+ * (third_party/pvaacdec, Apache-2.0; since FROST 1.2o with AAC+: SBR and parametric stereo).
+ * Core A reads the MP4 container and its tables and feeds a packet stream (hifi_proto.h): a
+ * header, the AudioSpecificConfig, then each AAC frame with its length. The decoder gives 1024
+ * frames of 16-bit interleaved stereo per AAC frame, 2048 at twice the core's rate with SBR (an
+ * AAC core at 24 kHz or less: HE-AAC, or upsampled); it duplicates mono itself (desiredChannels
+ * 2). Core A counts the track at that output rate (h.rate); the frames the header says to skip
+ * (the encoder delay, or what comes before a seek target) and those past the length (the
+ * padding) are dropped. */
 #include <stdbool.h>
 #include <string.h>
 #include "rt.h"
 #include "aacfft.c"
 #include "pvmp4audiodecoder_api.h"
 
-#define MEM_SIZE    (52 * 1024)         /* PVMP4AudioDecoderGetMemRequirements(): 48.7 KiB */
+#define MEM_SIZE    (112 * 1024)        /* PVMP4AudioDecoderGetMemRequirements(): 105.7 KiB with AAC+ (48.7 without); 108.1 KiB on a 64-bit host */
 #define FRAME_MAX   4096                /* an AAC frame: at most 6144 bits per channel */
 
 const uint32_t codec_id = HP_CODEC_AAC;
 
 static uint8_t mem[MEM_SIZE] __attribute__((aligned(8)));
-static int16_t pcm[2048 * 2] __attribute__((aligned(4)));   /* AAC+ would use the second half */
+static int16_t pcm[2048 * 2] __attribute__((aligned(4)));   /* 2048 frames with SBR */
 static uint8_t frame[FRAME_MAX];
 static tPVMP4AudioDecoderExternal ext;
+static uint32_t per;                    /* frames per AAC frame: 1024, 2048 with SBR */
 static uint32_t skip, left;             /* frames still to drop, to write (0xffffffff: all) */
 
 int codec_open(void)
@@ -36,17 +39,28 @@ int codec_open(void)
     if (PVMP4AudioDecoderGetMemRequirements() > sizeof mem || !h.rate || h.channels < 1 ||
         h.channels > 2)
         return REFUSE(HP_ERR_UNSUPPORTED, HP_WHY_CHANNELS);
-    memset(&ext, 0, sizeof ext);
-    ext.outputFormat = OUTPUTFORMAT_16PCM_INTERLEAVED;
-    ext.desiredChannels = 2;
-    ext.aacPlusEnabled = false;
-    if (PVMP4AudioDecoderInitLibrary(&ext, mem))
-        return REFUSE(HP_ERR_UNSUPPORTED, HP_WHY_MEMORY);
-    ext.pInputBuffer = cfg;
-    ext.inputBufferCurrentLength = (Int)h.config_len;
-    ext.inputBufferMaxLength = 0;
-    if (PVMP4AudioDecoderConfig(&ext, mem))
-        return REFUSE(HP_ERR_UNSUPPORTED, HP_WHY_AAC_TYPE);   /* not AAC-LC, or refused */
+    /* FROST 1.2o: first with AAC+; kept when the decoder doubles the rate to the one core A
+     * counted (SBR signalled in the configuration, mp4.c). Otherwise set up again without it:
+     * AAC-LC decoded exactly as before (with AAC+, the decoder would also double any AAC-LC at
+     * 24 kHz or less, and wrongly without SBR data) */
+    for (int plus = 1; plus >= 0; plus--) {
+        memset(&ext, 0, sizeof ext);
+        ext.outputFormat = OUTPUTFORMAT_16PCM_INTERLEAVED;
+        ext.desiredChannels = 2;
+        ext.aacPlusEnabled = plus;
+        if (PVMP4AudioDecoderInitLibrary(&ext, mem))
+            return REFUSE(HP_ERR_UNSUPPORTED, HP_WHY_MEMORY);
+        ext.pInputBuffer = cfg;
+        ext.inputBufferCurrentLength = (Int)h.config_len;
+        ext.inputBufferMaxLength = 0;
+        if (PVMP4AudioDecoderConfig(&ext, mem))
+            return REFUSE(HP_ERR_UNSUPPORTED, HP_WHY_AAC_TYPE);   /* not AAC-LC, or refused */
+        per = plus && ext.aacPlusEnabled && ext.aacPlusUpsamplingFactor == 2 ? 2048 : 1024;
+        if (per == 2048 && (uint32_t)ext.samplingRate == h.rate)
+            break;
+    }
+    if ((uint32_t)ext.samplingRate != h.rate)  /* core A counted another rate (SBR) */
+        return REFUSE(HP_ERR_UNSUPPORTED, HP_WHY_HEAAC);
     skip = h.skip;
     left = h.length == 0xffffffffu ? 0xffffffffu :
            h.length > h.start_frame ? h.length - h.start_frame : 0;
@@ -87,12 +101,12 @@ int codec_run(void)
         err = PVMP4AudioDecodeFrame(&ext, mem) != MP4AUDEC_SUCCESS;
     }
     if (err) {                                  /* damage: a frame of silence, the timing kept */
-        memset(pcm, 0, 1024 * 4);
+        memset(pcm, 0, per * 4);
         ctl->error_info++;
     }
     if (got < n)
         return 2;                               /* the stream ended inside a frame */
-    uint32_t k = 1024, s = skip < k ? skip : k;
+    uint32_t k = per, s = skip < k ? skip : k;
     skip -= s;
     k -= s;
     if (k > left)

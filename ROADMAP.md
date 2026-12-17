@@ -33,6 +33,7 @@ Last update: 2026-10-29, version 0.95.
 | AIFF and AIFF-C (uncompressed), in the WAV image; tags after the samples read in WAV and AIFF | 0.74 | §53 |
 | AAC-LC in M4A: PacketVideo decoder, MP4 read on core A, gapless, exact seek, iTunes tags and ReplayGain | 0.75 | §54-§55 |
 | ALAC in M4A (16, 20, 24 bits), on the same MP4 reader; our decoder derived from Apple's (half the load) | 0.76, 0.77 | §56-§57 |
+| HE-AAC v1 and v2 (SBR, parametric stereo) in M4A/M4B, signalled in the configuration: PacketVideo with AAC+ | 1.2o | |
 | Sample rates from 8 to 192 kHz played as they are (the stock firmware's 15 rates, two PLLs corrected); upsampling for unusual rates | 0.78, 0.79 | §59-§60 |
 | Musepack SV7 and SV8, APEv2 tags, exact seek | 0.80 | §61 |
 | Decoders hardened against damaged files; a fuzzing bench (Ogg, Vorbis, Opus, MP3, AAC, MP4, tags, FAT) | 0.81-0.83, 0.91 | §62-§64 |
@@ -188,8 +189,8 @@ One line per version; the measurements are in `ETUDE.md`.
 ## Known limitations
 
 - A track shorter than 1.1 s is not shown on the play screen (the DAC ring holds 1.1 s).
-- HE-AAC (SBR, parametric stereo), AAC in ADTS (`.aac`), multichannel AAC and ALAC, and 32-bit
-  ALAC are not played.
+- AAC in ADTS (`.aac`), multichannel AAC and ALAC, and 32-bit ALAC are not played; HE-AAC whose
+  configuration does not say so (implicit SBR) plays its AAC core only.
 - Floating-point WAV and AIFF-C (core B has no FPU), and compressed AIFF-C (u-law, A-law) are not
   played.
 - Files of 4 GiB or more are not listed.

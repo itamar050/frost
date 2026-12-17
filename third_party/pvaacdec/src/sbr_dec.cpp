@@ -187,7 +187,7 @@ void sbr_dec(Int16 *inPcmData,
 
     if (applyProcessing)
     {
-        num_qmf_bands = sbrDec->lowSubband;
+        num_qmf_bands = sbrDec->lowSubband <= 32 ? sbrDec->lowSubband : 32;   /* FROST */
     }
     else
     {

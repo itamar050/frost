@@ -233,6 +233,10 @@ SBR_ERROR  sbr_applied(SBRDECODER_DATA * self,
                 {
                     sbrEnablePS = 1;  /* Force this condition as it was explicititly declared */
                     pVars->mc_info.psPresentFlag  = sbrEnablePS;
+                    /* FROST: the PS arrays set up here too (they were only when this frame had
+                     * PS data: sbr_dec then used a null hybrid filter bank) */
+                    ps_allocate_decoder(self, 32);
+                    sbrDec->LC_aacP_DecoderFlag = OFF;
 
                 }
             }

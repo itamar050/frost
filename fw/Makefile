@@ -36,7 +36,7 @@ $(BUILD)/font.bin $(BUILD)/font_ascii.c: tools/mkfusion.py $(FONT_BDF) font/fros
 # the headers it includes
 $(BUILD)/flags: FORCE
 	@mkdir -p $(BUILD)
-	@echo '$(CFLAGS) $(HCFLAGS)' | cmp -s - $@ || echo '$(CFLAGS) $(HCFLAGS)' > $@
+	@echo '$(CFLAGS) $(HCFLAGS) $(PVAAC_PLUS)' | cmp -s - $@ || echo '$(CFLAGS) $(HCFLAGS) $(PVAAC_PLUS)' > $@
 
 $(BUILD)/%.o: src/%.c $(BUILD)/flags
 	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
@@ -158,16 +158,37 @@ $(BUILD)/hifi_mp3.elf: $(PVMP3_OBJS) $(HDEPS)
 	$(CROSS)size $@
 
 # AAC-LC: PacketVideo decoder of AOSP (third_party/pvaacdec, unmodified, Apache-2.0), C++ without
-# exceptions or RTTI, without AAC_PLUS (no SBR, no parametric stereo); -O3 (8 % fewer instructions
+# exceptions or RTTI; since FROST 1.2o with AAC_PLUS, HQ_SBR and PARAMETRICSTEREO (HE-AAC v1 and
+# v2, as AOSP built it: 105.7 KiB of state instead of 48.7, codec_aac.c); -O3 (8 % fewer instructions
 # than -O2 on the QEMU bench, ETUDE §54). Portable C fixed-point operations for now. The two
 # FFTs of its IMDCT on HIFIACC (hifi/aacfft.c, ETUDE §76), as Vorbis: -DECHO_NO_HWFFT, -DECHO_HWTEST
 PVAAC_DIR ?= ../third_party/pvaacdec/src
+PVAAC_PLUS := -DAAC_PLUS -DHQ_SBR -DPARAMETRICSTEREO
+# the sources only HE-AAC uses (SBR, parametric stereo: none of them is linked for AAC-LC alone),
+# at -O2: 17 KiB less than -O3, for the 128 KiB of core B's code
+PVAAC_SBR := analysis_sub_band buf_getbits calc_auto_corr calc_sbr_anafilterbank calc_sbr_envelope \
+             calc_sbr_synfilterbank check_crc dct16 dct64 decode_noise_floorlevels dst16 dst32 dst8 \
+             extractframeinfo get_sbr_bitstream get_sbr_startfreq get_sbr_stopfreq idct16 idct32 idct8 \
+             init_sbr_dec mdst ps_all_pass_filter_coeff ps_all_pass_fract_delay_filter ps_allocate_decoder \
+             ps_applied ps_bstr_decoding ps_channel_filtering ps_decode_bs_utils ps_decorrelate ps_fft_rx8 \
+             ps_hybrid_analysis ps_hybrid_filter_bank_allocation ps_hybrid_synthesis ps_init_stereo_mixing \
+             ps_pwr_transient_detection ps_read_data ps_stereo_processing pv_div pv_log2 pv_pow2 pv_sine \
+             pv_sqrt pvmp4audiodecoderresetbuffer pvmp4setaudioconfig qmf_filterbank_coeff \
+             sbr_aliasing_reduction sbr_applied sbr_code_book_envlevel sbr_crc_check sbr_create_limiter_bands \
+             sbr_dec sbr_decode_envelope sbr_decode_huff_cw sbr_downsample_lo_res sbr_envelope_calc_tbl \
+             sbr_envelope_unmapping sbr_extract_extended_data sbr_find_start_andstop_band \
+             sbr_generate_high_freq sbr_get_additional_data sbr_get_cpe sbr_get_dir_control_data \
+             sbr_get_envelope sbr_get_header_data sbr_get_noise_floor_data sbr_get_sce \
+             sbr_inv_filt_levelemphasis sbr_open sbr_read_data sbr_requantize_envelope_data sbr_reset_dec \
+             sbr_update_freq_scale shellsort synthesis_sub_band
+$(patsubst %,$(BUILD)/pvaac/%.o,$(PVAAC_SBR)): PVAAC_OPT := -O2
+PVAAC_OPT ?= -O3
 # sorted: the order of wildcard follows the locale (fr_FR puts getfill before get_ics_info), and
 # the link order must not, for an image identical on every machine
 PVAAC_OBJS := $(patsubst $(PVAAC_DIR)/%.cpp,$(BUILD)/pvaac/%.o,$(sort $(wildcard $(PVAAC_DIR)/*.cpp)))
-PVAAC_CFLAGS = -mcpu=cortex-m3 -mthumb -O3 -g -ffreestanding -nostdlib -fno-exceptions -fno-rtti \
+PVAAC_CFLAGS = -mcpu=cortex-m3 -mthumb $(PVAAC_OPT) -g -ffreestanding -nostdlib -fno-exceptions -fno-rtti \
                -ffunction-sections -fdata-sections -w -Wno-narrowing "-DOSCL_UNUSED_ARG(x)=(void)(x)" \
-               -DOSCL_IMPORT_REF= -DOSCL_EXPORT_REF= -I$(PVAAC_DIR) \
+               -DOSCL_IMPORT_REF= -DOSCL_EXPORT_REF= -I$(PVAAC_DIR) $(PVAAC_PLUS) \
                $(filter -DECHO_NO_HWFFT -DECHO_HWTEST -DECHO_FFTCMP,$(EXTRA))
 
 $(BUILD)/pvaac/%.o: $(PVAAC_DIR)/%.cpp $(BUILD)/flags
@@ -175,7 +196,7 @@ $(BUILD)/pvaac/%.o: $(PVAAC_DIR)/%.cpp $(BUILD)/flags
 	$(CROSS)g++ $(PVAAC_CFLAGS) -c $< -o $@
 
 $(BUILD)/hifi_aac.elf: $(PVAAC_OBJS) $(HDEPS)
-	$(CC) $(HCFLAGS) -DOSCL_IMPORT_REF= -I$(PVAAC_DIR) hifi/rt.c hifi/codec_aac.c $(PVAAC_OBJS) \
+	$(CC) $(HCFLAGS) -DOSCL_IMPORT_REF= -I$(PVAAC_DIR) $(PVAAC_PLUS) hifi/rt.c hifi/codec_aac.c $(PVAAC_OBJS) \
 	  $(HLDFLAGS) -Wl,-Map=$(BUILD)/hifi_aac.map -o $@
 	$(CROSS)size $@
 
