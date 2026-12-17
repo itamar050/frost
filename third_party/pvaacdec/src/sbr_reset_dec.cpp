@@ -260,6 +260,12 @@ SBR_ERROR sbr_reset_dec(SBR_FRAME_DATA * hFrameData,
         }
     }
 
+    if (sbrDec->NoNoiseBands > MAX_NOISE_COEFFS)
+    {
+        return SBRDEC_ILLEGAL_SCFACTORS;   /* FROST: 5 at most (more wrote past the noise floor
+                                            * arrays of the frame data) */
+    }
+
     headerData->noNoiseBands = sbrDec->NoNoiseBands;
 
     /* Get noise bands */

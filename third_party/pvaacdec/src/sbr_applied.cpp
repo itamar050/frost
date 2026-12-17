@@ -182,11 +182,10 @@ SBR_ERROR  sbr_applied(SBRDECODER_DATA * self,
             /*
              * This error condition disables any further SBR processing
              */
+            /* FROST: both channels (eleChannels is still 0 here, so the right one stayed
+             * active on the tables the failed reset left half written) */
             self->SbrChannel[LEFT].syncState = UPSAMPLING;
-            if (eleChannels == 2)
-            {
-                self->SbrChannel[RIGHT].syncState = UPSAMPLING;
-            }
+            self->SbrChannel[RIGHT].syncState = UPSAMPLING;
         }
 
         /*

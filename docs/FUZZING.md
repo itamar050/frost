@@ -217,6 +217,42 @@ Six instances of the `fat` target for two hours each, on the seeds of `mkfatseed
 68 corpus entries per instance): more varied seeds (other cluster sizes, deeper and larger
 folders, a damaged FAT) would be the next step.
 
+## Results: HE-AAC, SBR and parametric stereo (version 1.2o, December 2026)
+
+1.2o builds pvaacdec with AAC+ (`AAC_PLUS`, `HQ_SBR`, `PARAMETRICSTEREO`), about 75 files that had
+never run on the player. Seeds: HE-AAC v1 and v2 files from fdkaac (stereo, mono, the three ways
+of signalling SBR), plus the AAC-LC seeds. Three rounds of 15 minutes, `aac` and `aacpkt` side by
+side:
+
+| Round | Runs | Crashes | Sites |
+|---|---|---|---|
+| 1 (as from AOSP) | 191,000 | 158 | 9 |
+| 2 (after the first fixes) | 295,000 | 4 | 2 |
+| 3 (after all fixes) | 248,000 | 0 | 0 |
+
+The fixes, all marked `FROST` (all were reads or writes past arrays of the decoder's memory, on
+corrupt SBR or PS data only):
+
+- **Frame grid** (`extractframeinfo.cpp`): envelope counts above the standard's (FIXFIX 4,
+  VARVAR 5), a pointer past the envelopes, and borders out of order or past the frame are refused.
+- **Frequency tables** (`sbr_update_freq_scale.cpp`, `sbr_reset_dec.cpp`, `sbr_dec.cpp`): band
+  counts bounded; the master table checked (1 to 58 bands, strictly increasing, within the 64
+  QMF bands) before it is used as indexes; the band limits checked before they are kept; at most
+  5 noise bands; at most 32 analysis bands.
+- **Errors** (`sbr_applied.cpp`): a failed SBR header now turns SBR off for both channels of a
+  stereo element (the right one stayed on, on tables the failed reset had half written). A
+  config that declares parametric stereo now sets up its arrays even when the first frame has
+  no PS data (null pointer).
+- **Bit reader** (`buf_getbits.cpp`, `sbr_read_data.cpp`, `sbr_crc_check.cpp`): SBR data no
+  longer reads past its buffer; zeros come in instead.
+- **Parametric stereo** (`ps_init_stereo_mixing.cpp`): IID and ICC indexes clamped to their
+  tables.
+- **Configuration** (`get_audio_specific_config.cpp`): an extension sample rate index past the
+  table is refused.
+
+All 162 saved crashes replay clean. Valid files decode exactly as before the fixes (10 HE-AAC
+files), and every AAC-LC test file decodes bit for bit as in 1.2n.
+
 ## Limits
 
 - The PC build is 64-bit and uses the C versions of the ARM assembly macros and routines (Tremor,
